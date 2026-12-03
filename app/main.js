@@ -1266,6 +1266,10 @@ document.addEventListener('keydown', (e) => {
 await loadState();
 for (const layer of state.layers) {
   rt(layer.id).fit = fitTransform(layer.points || [], layer.method || 'auto');
+  // Touch devices start without mix-blend-mode: blending five sheets with the map tiles is
+  // the suspected cause of iOS Safari killing the tab. "White → transparent" looks much the
+  // same and is plain compositing. Multiply can still be picked by hand (or by a link).
+  if (SMALL_SCREEN && !state.editable && (layer.display || 'multiply') === 'multiply') layer.display = 'knockout';
   layerDefaults.set(layer.id, { visible: layer.visible, opacity: layer.opacity, display: layer.display });
 }
 renderSetInfo();
