@@ -6,11 +6,12 @@
     python3 tools/publish.py metro-minska --local    # only build files for a local preview
 
 What it does:
-  1. For every georeferenced plan, renders two WebP images from the best source
+  1. For every georeferenced plan, renders three WebP images from the best source
      available (the original image if it is a raster, else the working raster),
      cropped to the plan's crop mask if it has one:
        <id>.web.webp     ≤ 8192 px, for desktops
        <id>.mobile.webp  ≤ 4096 px, for phones (memory and canvas limits)
+       <id>.low.webp     ≤ 1024 px, for overviews: many sheets on screen at once
   2. Uploads them, a link-preview image and the original files to the GitHub
      Release "set-<slug>". Releases are not part of git history, so the repo
      stays small; unchanged files are not uploaded again.
@@ -36,7 +37,7 @@ DATA = os.path.join(ROOT, "data")
 SITE_SETS = os.path.join(ROOT, "site", "sets")
 BUILD = os.path.join(ROOT, "build")
 RASTER_EXT = {"png", "jpg", "jpeg", "tif", "tiff", "webp"}
-VARIANTS = {"web": 8192, "mobile": 4096}
+VARIANTS = {"web": 8192, "mobile": 4096, "low": 1024}  # mirrored in app/main.js (RENDITIONS)
 QUALITY = 75  # WebP q75: visually on par with JPEG q80 at ~40% less size on plan sheets
 CACHE_VERSION = 1
 
