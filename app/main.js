@@ -302,10 +302,39 @@ const measure = new Measure().addTo(map);
 
 // ---------------------------------------------------------------- plan overlays
 
-// Published layers carry two renditions; phones get the smaller one (memory, canvas limits).
+// Published layers carry several renditions (longest side in px; mirrors tools/publish.py).
+// Each plan gets the smallest one that is still sharp at its current size on screen, so an
+// overview of many sheets costs a few MB of decoded pixels instead of hundreds. Phones
+// never get the largest one (memory, canvas limits).
+const RENDITIONS = [['low', 1024], ['mobile', 4096], ['web', 8192]];
 function imageUrl(layer) {
-  const file = layer.images ? (SMALL_SCREEN && layer.images.mobile) || layer.images.web : layer.image;
+  let file = layer.image;
+  if (layer.images) {
+    let have = RENDITIONS.filter(([k]) => layer.images[k]);
+    if (SMALL_SCREEN && layer.images.mobile) have = have.filter(([, cap]) => cap <= 4096);
+    const [x0, y0, x1, y1] = layer.crop || [0, 0, layer.width, layer.height];
+    const need = (SMALL_SCREEN ? 0.75 : 1) * screenPixels(layer, [x0, y0, x1, y1]); // at 3x, 75% still looks sharp
+    const pick = have.find(([, cap]) => Math.min(cap, Math.max(x1 - x0, y1 - y0)) >= need) || have[have.length - 1];
+    file = layer.images[pick[0]];
+  }
   return `${state.files}${file}?v=${layer.rev || 0}`;
+}
+
+// Length of the plan's longer side on screen at the current zoom, in device pixels.
+function screenPixels(layer, [x0, y0, x1, y1]) {
+  const fit = rt(layer.id).fit;
+  if (!fit || !map._loaded) return Infinity;
+  const pt = (c) => { const [lng, lat] = fit.imageToLngLat(c); return map.project([lat, lng]); };
+  const o = pt([x0, y0]);
+  return Math.max(o.distanceTo(pt([x1, y0])), o.distanceTo(pt([x0, y1]))) * (window.devicePixelRatio || 1);
+}
+
+// Published viewer only: plans outside the view are unloaded, which bounds memory by what
+// is on screen rather than by the size of the set.
+function inView(layer) {
+  if (state.editable || !map._loaded) return true;
+  const b = planBounds(layer);
+  return !b || map.getBounds().pad(0.25).intersects(b);
 }
 
 // Published images may be cropped to the mask; map image pixels back to layer pixels.
@@ -370,13 +399,17 @@ function layerZ(layer) {
 async function syncOverlay(layer) {
   const r = rt(layer.id);
   r.fit = fitTransform(layer.points || [], layer.method || 'auto');
+  const token = (r.token = (r.token || 0) + 1);
   const show = layer.visible !== false && r.fit;
-  if (!show) {
+  if (!show || !inView(layer)) {
     if (r.overlay) map.removeLayer(r.overlay);
+    if (show && r.overlay) { // only out of view: free its pixels until it scrolls back in
+      r.overlay.unload();
+      r.sourceKey = null;
+    }
     return;
   }
   const disp = DISPLAY[layer.display] || DISPLAY.multiply;
-  const token = (r.token = (r.token || 0) + 1);
   let source;
   try {
     source = await overlaySource(layer);
@@ -1247,6 +1280,8 @@ if (SMALL_SCREEN && !state.editable) setPanelOpen(false);
 renderList();
 await syncAll();
 renderList();
+// Panning and zooming change which plans are in view and how sharp they need to be.
+if (!state.editable) map.on('moveend', syncAll);
 
 // Pasting a different link into the same tab.
 window.addEventListener('hashchange', () => {

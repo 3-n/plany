@@ -76,8 +76,10 @@ python3 tools/publish.py metro-minska
 
 - Only georeferenced plans are published. What is visible, the opacity and the display
   mode at publish time are what viewers see first.
-- Each plan gets two WebP renditions (q75): ≤ 8192 px for desktops, ≤ 4096 px for phones
-  (memory and canvas limits). With a crop mask, only the masked area is published.
+- Each plan gets three WebP renditions (q75): ≤ 8192 px for desktops, ≤ 4096 px for phones
+  (memory and canvas limits) and ≤ 1024 px for overviews. The viewer loads the smallest one
+  that is sharp at the current zoom and unloads plans that are off screen, so a phone can
+  open a whole set. With a crop mask, only the masked area is published.
 - Images and original files go to the GitHub Release `set-<slug>`, not into git; the repo
   only gets `site/sets/<slug>.json` (a few kB). The Pages workflow
   (`.github/workflows/pages.yml`) downloads the images when it builds the site.

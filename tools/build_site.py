@@ -101,6 +101,31 @@ def index_page(sets):
 '''
 
 
+LOW_PX = 1024  # the "low" rendition of tools/publish.py
+
+
+def add_low_renditions(m, data):
+    """Sets published before the "low" rendition existed get it here, made from "mobile".
+
+    Without it a phone showing a whole set decodes every sheet at 4096 px and iOS Safari
+    kills the tab. Returns True if the manifest changed.
+    """
+    todo = [l for l in m["layers"] if l.get("images", {}).get("mobile") and not l["images"].get("low")]
+    if not todo:
+        return False
+    if not shutil.which("cwebp"):
+        print("  cwebp not found: no low-resolution images for this set (apt-get install webp / brew install webp)")
+        return False
+    for layer in todo:
+        name = f"{layer['id']}.low.webp"
+        x0, y0, x1, y1 = layer.get("crop") or [0, 0, layer["width"], layer["height"]]
+        size = [str(LOW_PX), "0"] if x1 - x0 >= y1 - y0 else ["0", str(LOW_PX)]  # 0 = keep the aspect ratio
+        subprocess.run(["cwebp", "-quiet", "-q", "75", "-m", "5", "-resize", *size,
+                        os.path.join(data, layer["images"]["mobile"]), "-o", os.path.join(data, name)], check=True)
+        layer["images"]["low"] = name
+    return True
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default=os.path.join(ROOT, "_site"))
@@ -139,6 +164,9 @@ def main():
                 src = os.path.join(ROOT, "build", slug, "assets")
                 for f in glob.glob(os.path.join(src, "*.webp")) + glob.glob(os.path.join(src, "og.jpg")):
                     shutil.copy(f, data)
+            if args.assets != "none" and add_low_renditions(m, data):
+                with open(os.path.join(data, "layers.json"), "w", encoding="utf-8") as f:
+                    json.dump(m, f, ensure_ascii=False, indent=1)
         os.makedirs(os.path.join(args.out, slug))
         with open(os.path.join(args.out, slug, "index.html"), "w", encoding="utf-8") as f:
             f.write(set_page(app_html, m, base_url))
